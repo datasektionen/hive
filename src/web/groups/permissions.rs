@@ -53,9 +53,11 @@ pub async fn list_permission_assignments(
     db: &State<PgPool>,
     ctx: PageContext,
     perms: &PermsEvaluator,
-    actor: Actor,
+    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, Redirect>> {
+    let actor = Actor::User(user);
+
     if partial.is_none() {
         // we only know how to render a table, not a full page;
         // redirect to group details

@@ -291,3 +291,57 @@ where
 
     Ok(result)
 }
+
+pub async fn list_tagged_content<'x, X>(
+    group_id: &str,
+    group_domain: &str,
+    system_id: &str,
+    tag_id: &str,
+    db: X,
+) -> AppResult<Vec<String>>
+where
+    X: sqlx::Acquire<'x, Database = sqlx::Postgres>,
+{
+    let mut txn = db.begin().await?;
+
+    let has_content: bool = sqlx::query_scalar(
+        "
+        SELECT has_content 
+        FROM tags 
+        WHERE system_id = $1
+            AND tag_id = $2",
+    )
+    .bind(system_id)
+    .bind(tag_id)
+    .fetch_one(&mut *txn)
+    .await?;
+
+    if !has_content {
+        return Err(AppError::NoSuchTag(
+            system_id.to_string(),
+            tag_id.to_string() + ":content",
+        ));
+    }
+
+
+    // All entries for a tag that accepts content must have content
+    let result = sqlx::query_scalar(
+        "SELECT content
+         FROM all_tag_assignments
+         WHERE group_id = $1
+            AND group_domain = $2
+            AND system_id = $3
+            AND tag_id = $4
+        ",
+    )
+    .bind(group_id)
+    .bind(group_domain)
+    .bind(system_id)
+    .bind(tag_id)
+    .fetch_all(&mut *txn)
+    .await?;
+
+    txn.commit().await?;
+
+    Ok(result)
+}
