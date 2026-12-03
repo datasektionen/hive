@@ -1,12 +1,23 @@
 services:
   hive:
-    build: .
+    build:
+      dockerfile: Dockerfile.dev
     ports:
       - "127.0.0.1:6869:6869"
-    env_file: secrets.env
     environment:
       HIVE_DB_URL: postgresql://hive:hive@db:5432/hive
+      HIVE_SECRET_KEY: d242d23a9b39f42d8d0dc1fb279388072386cedc3f12ad185d15c78be0e1c17536c7f583ac5c08bca0280504ae246ad1ccd3212e8952c7d0ad16f5f54790e68a
+      HIVE_OIDC_ISSUER_URL: http://localhost:7003
+      HIVE_OIDC_CLIENT_ID: client-id
+      HIVE_OIDC_CLIENT_SECRET: client-secret
+      HIVE_IDENTITY_RESOLVER_ENDPOINT: http://localhost:7003
+      HIVE_DARKMODE_ENDPOINT: https://darkmode.datasektionen.se
+      HIVE_VERBOSITY: debug
       TZ: Europe/Stockholm
+    configs:
+      - source: nginx.conf
+        target: /etc/nginx/nginx.conf
+
     develop:
       watch:
         - path: ./static
@@ -31,6 +42,18 @@ services:
       db:
         condition: service_healthy
 
+  # bitwarden:
+  #   build:
+  #     dockerfile: Dockerfile.bw
+  #   ports:
+  #     - "8087:8087"
+  #   environment:
+  #     BW_SERVER: https://vault.datasektionen.se
+  #     BW_HOST: all
+  #     BW_PORT: 8087
+  #     BW_CLIENTID: 
+  #     BW_CLIENTSECRET: 
+
   db:
     image: postgres:16
     ports:
@@ -47,6 +70,71 @@ services:
       interval: 2s
       timeout: 2s
       retries: 3
+
+  nyckeln:
+    image: ghcr.io/datasektionen/nyckeln-under-dorrmattan
+    configs:
+      - source: nyckeln.yaml
+        target: /config.yaml
+    ports:
+      - 7003:7003
+
+    # dock:
+    #   image: ghcr.io/datasektionen/dock
+    #   configs:
+    #     - source: dock.yaml
+    #       target: /config.yaml
+    #   ports:
+    #     - 9001:9001
+
+configs:
+  nginx.conf:
+    content: |
+      events {}
+
+      http {
+        server {
+          listen localhost:7003;
+
+          location / {
+            proxy_pass http://nyckeln:7003;
+          }
+        }
+      }
+
+  nyckeln.yaml:
+    content: |
+      clients:
+        - id: client-id
+          secret: client-secret
+          redirect_uris:
+            - "http://localhost:6869/auth/oidc-callback"
+
+      users:
+        - ug_kth_id: some-id
+          kth_id: viktoe
+          email: viktoe@datasektionen.se
+          first_name: Ture
+          family_name: Teknolog
+          year_tag: nØllan
+        - ug_kth_id: some-other-id
+          kth_id: vbex
+          email: osen@kth.se
+          first_name: Diana
+          family_name: Datalog
+          year_tag: D-83
+        - ug_kth_id: yet-anouther-id
+          kth_id: marmed
+          email: marmed@kth.se
+          first_name: Martin
+          family_name: Median
+          year_tag: M-00
+        - ug_kth_id: even-more
+          kth_id: osen
+          email: osen@kth.se
+          first_name: Karin
+          family_name: Klubbare
+          year_tag: D-85
 
 volumes:
   hive-db-data:
