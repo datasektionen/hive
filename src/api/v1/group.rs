@@ -134,7 +134,7 @@ async fn tagged_group_members_detailed(
             }
         })
         .map(DetailedMember::from)
-        .collect(); // BTreeSet orders and removes duplicates
+        .collect();
 
     Ok(Json(members))
 }
