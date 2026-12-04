@@ -1,15 +1,25 @@
 use std::collections::BTreeSet;
 
-use chrono::Months;
+use chrono::{Datelike, Months};
 use rocket::{State, serde::json::Json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{
-    api::{HiveApiPermission, v1::{DetailedMember, TaggedGroup}}, darkmode::DarkmodeClient, dto::{
+    api::{
+        HiveApiPermission,
+        v1::{DetailedMember, TaggedGroup},
+    },
+    darkmode::DarkmodeClient,
+    dto::{
         groups::{AddMemberDto, GroupRefDto},
         tags::{AssignTagToGroupDto, AssignTagWithApiDto},
-    }, errors::{AppError, AppResult}, guards::{actor::Actor, api::consumer::ApiConsumer, lang::Language, perms::PermsEvaluator}, perms::{HivePermission, SystemsScope}, routing::RouteTree, services::{
+    },
+    errors::{AppError, AppResult},
+    guards::{actor::Actor, api::consumer::ApiConsumer, lang::Language, perms::PermsEvaluator},
+    perms::{HivePermission, SystemsScope, UpperBoundScope},
+    routing::RouteTree,
+    services::{
         groups::{self, AuthorityInGroup},
         tags,
     },
@@ -148,6 +158,23 @@ async fn add_tagged_member<'v>(
     )
     .await?;
 
+    let is_within_appointment_bounds = groups::members::check_appointment_bounds(
+        &dto.until.0,
+        group_id,
+        group_domain,
+        perms,
+        db.inner(),
+    )
+    .await?;
+
+    log::info!("is within: {is_within_appointment_bounds}");
+
+    if !is_within_appointment_bounds {
+        return Err(AppError::NotAllowed(HivePermission::LongTermAppointment(
+            UpperBoundScope::UpTo(((dto.until.0 - dto.from.0).num_days() / 12) as u8),
+        )));
+    }
+
     let result =
         groups::members::add_member(group_id, group_domain, &dto, db.inner(), None, &actor).await?;
 
@@ -173,14 +200,8 @@ async fn delete_tagged_member(
     )
     .await?;
 
-    groups::members::remove_member(
-        &membership_id,
-        group_id,
-        group_domain,
-        db.inner(),
-        &actor,
-    )
-    .await?;
+    groups::members::remove_member(&membership_id, group_id, group_domain, db.inner(), &actor)
+        .await?;
 
     Ok(())
 }
