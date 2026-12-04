@@ -158,7 +158,7 @@ async fn add_tagged_member<'v>(
 async fn delete_tagged_member(
     group_id: &str,
     group_domain: &str,
-    membership_id: &str,
+    membership_id: Uuid,
     actor: Actor,
     perms: &PermsEvaluator,
     db: &State<PgPool>,
@@ -174,7 +174,7 @@ async fn delete_tagged_member(
     .await?;
 
     groups::members::remove_member(
-        &Uuid::try_parse(membership_id).unwrap(),
+        &membership_id,
         group_id,
         group_domain,
         db.inner(),
