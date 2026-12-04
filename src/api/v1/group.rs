@@ -25,6 +25,41 @@ use crate::{
     },
 };
 
+async fn is_authorized_to_view_group(
+    group_id: &str,
+    group_domain: &str,
+    perms: &PermsEvaluator,
+    actor: Actor,
+    consumer: ApiConsumer,
+    db: &State<PgPool>,
+) -> AppResult<bool> {
+    let has_authority = groups::details::require_authority(
+        AuthorityInGroup::View,
+        group_id,
+        group_domain,
+        db.inner(),
+        perms,
+        &actor,
+    )
+    .await
+    .is_ok();
+
+    let has_list_tagged = consumer
+        .require(HiveApiPermission::ListTagged, db.inner())
+        .await
+        .is_ok();
+
+    let tagged_for_system =
+        groups::tags::is_tagged_for_system(group_id, group_domain, &consumer.system_id, db.inner())
+            .await?;
+
+    if !has_authority || !(has_list_tagged && tagged_for_system) {
+        Err(AppError::NotAllowed(HivePermission::ApiListTagged))
+    } else {
+        Ok(true)
+    }
+}
+
 pub fn routes() -> RouteTree {
     rocket::routes![
         tagged_group_members,
@@ -43,19 +78,12 @@ async fn tagged_group_members(
     group_id: &str,
     group_domain: &str,
     consumer: ApiConsumer,
+    actor: Actor,
+    perms: &PermsEvaluator,
     darkmode: &State<Option<DarkmodeClient>>,
     db: &State<PgPool>,
 ) -> AppResult<Json<BTreeSet<String>>> {
-    consumer
-        .require(HiveApiPermission::ListTagged, db.inner())
-        .await?;
-
-    let tagged_for_system =
-        groups::tags::is_tagged_for_system(group_id, group_domain, &consumer.system_id, db.inner())
-            .await?;
-    if !tagged_for_system {
-        return Err(AppError::NotAllowed(HivePermission::ApiListTagged));
-    }
+    is_authorized_to_view_group(group_id, group_domain, perms, actor, consumer, db).await?;
 
     let hidden_users = groups::members::get_hidden_members(darkmode, db.inner()).await?;
 
@@ -79,19 +107,12 @@ async fn tagged_group_members_detailed(
     group_id: &str,
     group_domain: &str,
     consumer: ApiConsumer,
+    actor: Actor,
+    perms: &PermsEvaluator,
     darkmode: &State<Option<DarkmodeClient>>,
     db: &State<PgPool>,
 ) -> AppResult<Json<BTreeSet<DetailedMember>>> {
-    consumer
-        .require(HiveApiPermission::ListTagged, db.inner())
-        .await?;
-
-    let tagged_for_system =
-        groups::tags::is_tagged_for_system(group_id, group_domain, &consumer.system_id, db.inner())
-            .await?;
-    if !tagged_for_system {
-        return Err(AppError::NotAllowed(HivePermission::ApiListTagged));
-    }
+    is_authorized_to_view_group(group_id, group_domain, perms, actor, consumer, db).await?;
 
     let hidden_users = groups::members::get_hidden_members(darkmode, db.inner()).await?;
 
@@ -166,8 +187,6 @@ async fn add_tagged_member<'v>(
         db.inner(),
     )
     .await?;
-
-    log::info!("is within: {is_within_appointment_bounds}");
 
     if !is_within_appointment_bounds {
         return Err(AppError::NotAllowed(HivePermission::LongTermAppointment(
