@@ -29,8 +29,8 @@ async fn is_authorized_to_view_group(
     group_id: &str,
     group_domain: &str,
     perms: &PermsEvaluator,
-    actor: Actor,
     consumer: ApiConsumer,
+    actor: Actor,
     db: &State<PgPool>,
 ) -> AppResult<bool> {
     let has_authority = groups::details::require_authority(
@@ -78,12 +78,13 @@ async fn tagged_group_members(
     group_id: &str,
     group_domain: &str,
     consumer: ApiConsumer,
-    actor: Actor,
     perms: &PermsEvaluator,
     darkmode: &State<Option<DarkmodeClient>>,
     db: &State<PgPool>,
 ) -> AppResult<Json<BTreeSet<String>>> {
-    is_authorized_to_view_group(group_id, group_domain, perms, actor, consumer, db).await?;
+    let actor = Actor::Api(consumer.clone());
+
+    is_authorized_to_view_group(group_id, group_domain, perms, consumer, actor, db).await?;
 
     let hidden_users = groups::members::get_hidden_members(darkmode, db.inner()).await?;
 
@@ -107,12 +108,13 @@ async fn tagged_group_members_detailed(
     group_id: &str,
     group_domain: &str,
     consumer: ApiConsumer,
-    actor: Actor,
     perms: &PermsEvaluator,
     darkmode: &State<Option<DarkmodeClient>>,
     db: &State<PgPool>,
 ) -> AppResult<Json<BTreeSet<DetailedMember>>> {
-    is_authorized_to_view_group(group_id, group_domain, perms, actor, consumer, db).await?;
+    let actor = Actor::Api(consumer.clone());
+
+    is_authorized_to_view_group(group_id, group_domain, perms, consumer, actor, db).await?;
 
     let hidden_users = groups::members::get_hidden_members(darkmode, db.inner()).await?;
 
@@ -165,10 +167,12 @@ async fn add_tagged_member<'v>(
     group_id: &str,
     group_domain: &str,
     dto: Json<AddMemberDto<'v>>,
-    actor: Actor,
+    consumer: ApiConsumer,
     perms: &PermsEvaluator,
     db: &State<PgPool>,
 ) -> AppResult<Json<DetailedMember>> {
+    let actor = Actor::Api(consumer);
+
     groups::details::require_authority(
         AuthorityInGroup::ManageMembers,
         group_id,
@@ -205,10 +209,12 @@ async fn delete_tagged_member(
     group_id: &str,
     group_domain: &str,
     membership_id: Uuid,
-    actor: Actor,
+    consumer: ApiConsumer,
     perms: &PermsEvaluator,
     db: &State<PgPool>,
 ) -> AppResult<()> {
+    let actor = Actor::Api(consumer);
+
     groups::details::require_authority(
         AuthorityInGroup::ManageMembers,
         group_id,
@@ -258,14 +264,17 @@ async fn add_tagged_group_content<'v>(
     tag: Json<AssignTagWithApiDto<'v>>,
     lang: Option<Language>,
     consumer: ApiConsumer,
-    actor: Actor,
     perms: &PermsEvaluator,
     db: &State<PgPool>,
 ) -> AppResult<Json<TaggedGroup>> {
-    let min = HivePermission::AssignTags(SystemsScope::Id(consumer.system_id.to_string()));
+    let system_id = consumer.system_id.clone();
+
+    let min = HivePermission::AssignTags(SystemsScope::Id(system_id.clone()));
     perms.require(min).await?;
 
-    let _ = tags::require_one(&consumer.system_id.to_string(), &tag.tag, db.inner()).await?;
+    let actor = Actor::Api(consumer);
+
+    let _ = tags::require_one(&system_id.clone(), &tag.tag, db.inner()).await?;
 
     let dto = AssignTagToGroupDto {
         group: GroupRefDto {
@@ -276,7 +285,7 @@ async fn add_tagged_group_content<'v>(
     };
 
     let assignment = tags::assign_to_group(
-        &consumer.system_id.to_string(),
+        &system_id,
         &tag.tag,
         &dto,
         lang.as_ref(),
@@ -297,17 +306,20 @@ async fn delete_tagged_group_content(
     tag_id: &str,
     tag_content: &str,
     consumer: ApiConsumer,
-    actor: Actor,
     perms: &PermsEvaluator,
     db: &State<PgPool>,
 ) -> AppResult<()> {
-    let min = HivePermission::ManageTags(SystemsScope::Id(consumer.system_id.clone()));
+    let system_id = consumer.system_id.clone();
+
+    let min = HivePermission::ManageTags(SystemsScope::Id(system_id.clone()));
     perms.require(min).await?;
+
+    let actor = Actor::Api(consumer);
 
     tags::unassign_with_content(
         group_id,
         group_domain,
-        &consumer.system_id.clone(),
+        &system_id,
         tag_id,
         tag_content,
         db.inner(),

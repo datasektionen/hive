@@ -127,9 +127,11 @@ pub async fn list_members(
     resolver: &State<Arc<Option<IdentityResolver>>>,
     ctx: PageContext,
     perms: &PermsEvaluator,
-    actor: Actor,
+    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, Redirect>> {
+    let actor = Actor::User(user);
+
     if partial.is_none() {
         // we only know how to render a table, not a full page;
         // redirect to group details
@@ -192,9 +194,10 @@ async fn add_subgroup<'v>(
     ctx: PageContext,
     perms: &PermsEvaluator,
     user: User,
-    actor: Actor,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, Redirect>> {
+    let actor = Actor::User(user.clone());
+
     groups::details::require_authority(
         AuthorityInGroup::ManageMembers,
         id,
@@ -293,9 +296,11 @@ async fn add_member<'v>(
     resolver: &State<Arc<Option<IdentityResolver>>>,
     ctx: PageContext,
     perms: &PermsEvaluator,
-    actor: Actor,
+    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, Redirect>> {
+    let actor = Actor::User(user);
+
     groups::details::require_authority(
         AuthorityInGroup::ManageMembers,
         id,
@@ -385,9 +390,10 @@ async fn remove_subgroup<'v>(
     db: &State<PgPool>,
     perms: &PermsEvaluator,
     user: User,
-    actor: Actor,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<(), Redirect>> {
+    let actor = Actor::User(user.clone());
+
     groups::details::require_authority(
         AuthorityInGroup::ManageMembers,
         parent_id,
@@ -425,9 +431,11 @@ async fn edit_member_form<'v>(
     db: &State<PgPool>,
     ctx: PageContext,
     perms: &PermsEvaluator,
-    actor: Actor,
+    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, Redirect>> {
+    let actor = Actor::User(user);
+
     let (group_id, group_domain) = groups::members::get_membership_group(&id, db.inner())
         .await?
         .ok_or(AppError::NoSuchMembership(id.to_string()))?;
@@ -474,9 +482,10 @@ async fn edit_member<'v>(
     ctx: PageContext,
     perms: &PermsEvaluator,
     user: User,
-    actor: Actor,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<EditMemberResponse> {
+    let actor = Actor::User(user.clone());
+
     let (group_id, group_domain) = groups::members::get_membership_group(&id, db.inner())
         .await?
         .ok_or(AppError::NoSuchMembership(id.to_string()))?;
@@ -605,9 +614,11 @@ async fn remove_member<'v>(
     id: Uuid,
     db: &State<PgPool>,
     perms: &PermsEvaluator,
-    actor: Actor,
+    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<(), Redirect>> {
+    let actor = Actor::User(user);
+
     // cannot check perms yet, with only this information
 
     // TODO: anti-CSRF(?), DELETE isn't a normal form method
@@ -654,9 +665,11 @@ pub async fn get_membership_details(
     db: &State<PgPool>,
     ctx: PageContext,
     perms: &PermsEvaluator,
-    actor: Actor,
+    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, Redirect>> {
+    let actor = Actor::User(user);
+
     if partial.is_none() {
         // we only know how to render a table, not a full page;
         // redirect to group details

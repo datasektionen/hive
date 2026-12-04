@@ -265,7 +265,7 @@ pub async fn delete_tag(
     tag_id: &str,
     db: &State<PgPool>,
     perms: &PermsEvaluator,
-    actor: Actor,
+    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<GracefulRedirect> {
     let min = HivePermission::ManageTags(SystemsScope::Id(system_id.to_owned()));
@@ -369,9 +369,11 @@ async fn assign_tag_to_group<'v>(
     db: &State<PgPool>,
     ctx: PageContext,
     perms: &PermsEvaluator,
-    actor: Actor,
+    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, Redirect>> {
+    let actor = Actor::User(user);
+
     let min = HivePermission::AssignTags(SystemsScope::Id(system_id.to_string()));
     perms.require(min).await?;
 
@@ -438,6 +440,8 @@ async fn assign_tag_to_user<'v>(
     user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, Redirect>> {
+    let actor = Actor::User(user);
+
     let min = HivePermission::AssignTags(SystemsScope::Id(system_id.to_string()));
     perms.require(min).await?;
 

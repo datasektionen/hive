@@ -233,6 +233,8 @@ async fn list_groups(
     user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<RenderedTemplate> {
+    let actor = Actor::User(user);
+
     let sort = sort.unwrap_or_default();
     let layout = layout.unwrap_or_default();
     let domain_lower = domain.map(str::to_lowercase);
@@ -294,6 +296,8 @@ async fn create_group<'v>(
     user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, GracefulRedirect>> {
+    let actor = Actor::User(user);
+
     // can only check perms later based on target domain
 
     // TODO: anti-CSRF
@@ -412,7 +416,7 @@ pub async fn delete_group(
     db: &State<PgPool>,
     perms: &PermsEvaluator,
     user: User,
-    actor: Actor,
+    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<GracefulRedirect> {
     groups::details::require_authority(
@@ -458,7 +462,7 @@ pub async fn edit_group<'v>(
     ctx: PageContext,
     perms: &PermsEvaluator,
     user: User,
-    actor: Actor,
+    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<EditGroupResponse> {
     groups::details::require_authority(
@@ -561,9 +565,11 @@ async fn group_info_tooltip(
     db: &State<PgPool>,
     ctx: PageContext,
     perms: &PermsEvaluator,
-    actor: Actor,
+    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, Redirect>> {
+    let actor = Actor::User(user);
+
     if partial.is_none() {
         // we only know how to render a tooltip, a tiny fragment, not a full
         // page - so redirect to group details
