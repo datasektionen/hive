@@ -569,11 +569,11 @@ where
     .bind(tag_content)
     .fetch_optional(&mut *txn)
     .await?
-    .ok_or_else(|| AppError::NotAllowed(HivePermission::AssignTags(SystemsScope::Wildcard)))?;
+    .ok_or_else(|| AppError::NotAllowed(HivePermission::ManageTags(SystemsScope::Wildcard)))?;
     // ^ not a permissions problem, but prevents enumeration (we haven't checked
     // permissions yet)
 
-    let min = HivePermission::AssignTags(SystemsScope::Id(old.system_id.clone()));
+    let min = HivePermission::ManageTags(SystemsScope::Id(old.system_id.clone()));
     perms.require(min).await?;
 
     let details = if let Some(ref username) = old.username {
