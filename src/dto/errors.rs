@@ -88,6 +88,10 @@ enum InnerAppErrorDto {
     },
     #[serde(rename = "group.add.membership.redundant")]
     RedundantMembership { username: String },
+    #[serde(rename = "group.membership.removal.conflict")]
+    MembershipRemovalConflict,
+    #[serde(rename = "group.membership.input.invalid")]
+    InvalidMembershipInput,
 
     #[serde(rename = "membership.unknown")]
     NoSuchMembership { id: String },
@@ -170,6 +174,8 @@ impl From<AppError> for InnerAppErrorDto {
                 child_domain: domain,
             },
             AppError::RedundantMembership(username) => Self::RedundantMembership { username },
+            AppError::MembershipRemovalConflict => Self::MembershipRemovalConflict,
+            AppError::InvalidMembershipInput => Self::InvalidMembershipInput,
 
             AppError::NoSuchMembership(id) => Self::NoSuchMembership { id },
         }
@@ -262,6 +268,12 @@ impl InnerAppErrorDto {
             (Self::DuplicateSubgroup { .. }, Language::Swedish) => "Duplicerat undergrupp",
             (Self::RedundantMembership { .. }, Language::English) => "Redundant Membership",
             (Self::RedundantMembership { .. }, Language::Swedish) => "Överflödigt medlemskap",
+            (Self::MembershipRemovalConflict, Language::English) => "Membership Removal Conflict",
+            (Self::MembershipRemovalConflict, Language::Swedish) => {
+                "Medlemskapet kan inte tas bort"
+            }
+            (Self::InvalidMembershipInput, Language::English) => "Invalid Membership Input",
+            (Self::InvalidMembershipInput, Language::Swedish) => "Ogiltig medlemskapsinformation",
             (Self::NoSuchMembership { .. }, Language::English) => "Unknown Membership",
             (Self::NoSuchMembership { .. }, Language::Swedish) => "Okänt medlemskap",
         }
@@ -629,6 +641,18 @@ impl InnerAppErrorDto {
                     "Användaren \"{username}\" är redan medlem i denna grupp under den angivna \
                      perioden med motsvarande åtkomsträttigheter."
                 )
+            }
+            (Self::MembershipRemovalConflict, Language::English) => {
+                "The membership could not be removed. No changes were made.".to_owned()
+            }
+            (Self::MembershipRemovalConflict, Language::Swedish) => {
+                "Medlemskapet kunde inte tas bort. Inga ändringar gjordes.".to_owned()
+            }
+            (Self::InvalidMembershipInput, Language::English) => {
+                "The username or membership date range is invalid.".to_owned()
+            }
+            (Self::InvalidMembershipInput, Language::Swedish) => {
+                "Användarnamnet eller medlemskapets datumintervall är ogiltigt.".to_owned()
             }
             (Self::NoSuchMembership { id }, Language::English) => {
                 format!("Could not find any group membership with key \"{id}\".")

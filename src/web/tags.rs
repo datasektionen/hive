@@ -268,6 +268,8 @@ pub async fn delete_tag(
     user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<GracefulRedirect> {
+    let actor = Actor::User(user);
+
     let min = HivePermission::ManageTags(SystemsScope::Id(system_id.to_owned()));
     perms.require(min).await?;
 
@@ -440,8 +442,6 @@ async fn assign_tag_to_user<'v>(
     user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, Redirect>> {
-    let actor = Actor::User(user);
-
     let min = HivePermission::AssignTags(SystemsScope::Id(system_id.to_string()));
     perms.require(min).await?;
 

@@ -304,7 +304,7 @@ where
 {
     let mut txn = db.begin().await?;
 
-    let has_content: bool = sqlx::query_scalar(
+    let has_content: Option<bool> = sqlx::query_scalar(
         "
         SELECT has_content 
         FROM tags 
@@ -313,25 +313,31 @@ where
     )
     .bind(system_id)
     .bind(tag_id)
-    .fetch_one(&mut *txn)
+    .fetch_optional(&mut *txn)
     .await?;
 
-    if !has_content {
-        return Err(AppError::NoSuchTag(
-            system_id.to_string(),
-            tag_id.to_string() + ":content",
-        ));
+    match has_content {
+        None => {
+            return Err(AppError::NoSuchTag(
+                system_id.to_string(),
+                tag_id.to_string(),
+            ));
+        }
+        Some(false) => {
+            txn.commit().await?;
+            return Ok(vec![]);
+        }
+        Some(true) => {}
     }
 
-
-    // All entries for a tag that accepts content must have content
     let result = sqlx::query_scalar(
         "SELECT content
-         FROM all_tag_assignments
+         FROM tag_assignments
          WHERE group_id = $1
             AND group_domain = $2
             AND system_id = $3
             AND tag_id = $4
+            AND content IS NOT NULL
         ",
     )
     .bind(group_id)

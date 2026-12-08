@@ -147,10 +147,14 @@ fn valid_domain<'v, T: Into<&'v str>>(s: T) -> form::Result<'v, ()> {
     }
 }
 
-fn valid_username<'v, T: Into<&'v str>>(s: T) -> form::Result<'v, ()> {
+pub(crate) fn username_is_valid(username: &str) -> bool {
     let re = Regex::new("^[a-z0-9]{2,}$").unwrap();
 
-    if re.is_match(s.into()) {
+    re.is_match(username)
+}
+
+fn valid_username<'v, T: Into<&'v str>>(s: T) -> form::Result<'v, ()> {
+    if username_is_valid(s.into()) {
         Ok(())
     } else {
         Err(form::Error::validation("invalid username").into())

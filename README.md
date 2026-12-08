@@ -13,7 +13,7 @@ Possible configuration settings are listed via `--help`, with corresponding
 | OIDC Client ID     | **Yes**      | Ask authentication server provider (\*)  |
 | OIDC Client Secret | **Yes**      | Ask authentication server provider (\*)  |
 | Identity Resolver  | No           | Endpoint URL; Unset: no username -> name |
-| Darkmode           | No           | Endpoint URL; Unset: no hiding members   |
+| Darkmode           | No           | Endpoint URL; unset disables member hiding. If configured, failed state checks enable member hiding until a successful refresh. |
 | Port               | No           | Default: `6869`                          |
 | Listen Address     | No           | Default: `0.0.0.0` (listen everywhere)   |
 | Verbosity          | No           | Default: `normal` (show warnings/errors) |
@@ -64,9 +64,8 @@ Compose setup is provided to streamline having a working PostgreSQL instance.
 docker compose up -d --build
 ```
 
-and then `docker compose down` when you're done. _Note that the default Docker
-Compose setup requires a `secrets.env` file, so you should
-`cp secrets.env{.example,}` beforehand and fill in appropriate values._
+and then `docker compose down` when you're done. The default Compose setup uses
+development-only OIDC credentials and does not require a `secrets.env` file.
 
 **If you would like live-reload when you change something** (despite the
 unfortunate compilation speeds), you can instead use:

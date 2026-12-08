@@ -38,20 +38,21 @@ ARG LOG_FILE=/var/log/hive.log
 
 # system must trust some CA certificates, otherwise reqwest will not work
 RUN apt-get update \
-    && apt-get install -y ca-certificates nginx net-tools \
+    && apt-get install -y ca-certificates curl nginx net-tools \
     && rm -rf /var/lib/apt/lists/*
 
 RUN touch ${LOG_FILE}
-ENV HIVE_LOG_FLE=${LOG_FILE}
+ENV HIVE_LOG_FILE=${LOG_FILE}
 
 WORKDIR /hive
 COPY --from=build /hive/hive .
 COPY ./static /hive/static
 
-EXPOSE ${HIVE_PORT:-6869}
+ENV HIVE_PORT=6869
+EXPOSE ${HIVE_PORT}
 
 HEALTHCHECK --interval=1m --timeout=20s --retries=3 \
             --start-period=5s --start-interval=1s \
-    CMD curl -f http://localhost:${HIVE_PORT} || exit 1
+    CMD curl -f http://localhost:${HIVE_PORT}/ || exit 1
 
 ENTRYPOINT ["bash", "-c", "nginx && ./hive"]

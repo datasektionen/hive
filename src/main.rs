@@ -69,10 +69,7 @@ async fn rocket() -> _ {
         config.identity_resolver_endpoint.clone(),
     ));
 
-    let darkmode = DarkmodeClient::new(config.darkmode_endpoint.clone())
-        .await
-        .ok()
-        .flatten();
+    let darkmode = DarkmodeClient::new(config.darkmode_endpoint.clone()).await;
 
     #[cfg(feature = "integrations")]
     {

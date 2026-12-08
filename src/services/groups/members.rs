@@ -153,6 +153,27 @@ where
     Ok(members)
 }
 
+pub async fn get_managers<'x, X>(id: &str, domain: &str, db: X) -> AppResult<Vec<String>>
+where
+    X: sqlx::Executor<'x, Database = sqlx::Postgres>,
+{
+    let today = Local::now().date_naive();
+
+    let managers = sqlx::query_scalar(
+        "SELECT DISTINCT username
+        FROM all_members_of($1, $2, $3)
+        WHERE manager
+        ORDER BY username",
+    )
+    .bind(id)
+    .bind(domain)
+    .bind(today)
+    .fetch_all(db)
+    .await?;
+
+    Ok(managers)
+}
+
 pub async fn get_direct_subgroups<'x, X>(id: &str, domain: &str, db: X) -> AppResult<Vec<Subgroup>>
 where
     X: sqlx::Executor<'x, Database = sqlx::Postgres>,
@@ -512,28 +533,118 @@ pub async fn remove_member<'x, X>(
 where
     X: sqlx::Acquire<'x, Database = sqlx::Postgres>,
 {
+    remove_direct_members(
+        group_id,
+        group_domain,
+        db,
+        actor,
+        MembershipSelector::Id(membership_id),
+    )
+    .await?;
+
+    Ok(())
+}
+
+pub async fn remove_members_by_username<'x, X>(
+    username: &str,
+    group_id: &str,
+    group_domain: &str,
+    db: X,
+    actor: &Actor,
+) -> AppResult<()>
+where
+    X: sqlx::Acquire<'x, Database = sqlx::Postgres>,
+{
+    let removed = remove_direct_members(
+        group_id,
+        group_domain,
+        db,
+        actor,
+        MembershipSelector::Username(username),
+    )
+    .await?;
+
+    if removed.is_empty() {
+        return Err(AppError::NoSuchMembership(username.to_owned()));
+    }
+
+    Ok(())
+}
+
+enum MembershipSelector<'a> {
+    Id(&'a Uuid),
+    Username(&'a str),
+}
+
+async fn remove_direct_members<'x, X>(
+    group_id: &str,
+    group_domain: &str,
+    db: X,
+    actor: &Actor,
+    selector: MembershipSelector<'_>,
+) -> AppResult<Vec<GroupMember>>
+where
+    X: sqlx::Acquire<'x, Database = sqlx::Postgres>,
+{
     let today = Local::now().date_naive();
 
     let mut txn = db.begin().await?;
 
-    let member: Option<GroupMember> = sqlx::query_as(
+    let mut query = sqlx::QueryBuilder::new(
         "DELETE FROM direct_memberships
-        WHERE id = $1
-            AND group_id = $2
-            AND group_domain = $3
-        RETURNING *",
-    )
-    .bind(membership_id)
-    .bind(group_id)
-    .bind(group_domain)
-    .fetch_optional(&mut *txn)
-    .await?;
+        WHERE group_id = ",
+    );
+    query.push_bind(group_id).push(" AND group_domain = ");
+    query.push_bind(group_domain);
 
-    let Some(member) = member else {
-        // ID was not associated with this group, so there's nothing to do
-        // (just return without committing the transaction)
-        return Ok(());
+    let username = match &selector {
+        MembershipSelector::Id(_) => None,
+        MembershipSelector::Username(username) => Some(*username),
     };
+
+    match &selector {
+        MembershipSelector::Id(id) => {
+            query.push(" AND id = ");
+            query.push_bind(*id);
+        }
+        MembershipSelector::Username(username) => {
+            query.push(" AND username = ");
+            query.push_bind(*username);
+        }
+    }
+
+    query.push(" RETURNING *");
+
+    let members: Vec<GroupMember> = query.build_query_as().fetch_all(&mut *txn).await?;
+
+    if members.is_empty() {
+        txn.commit().await?;
+        return Ok(members);
+    }
+
+    if let Some(username) = username {
+        let has_inherited_membership = sqlx::query_scalar(
+            "SELECT EXISTS (
+                SELECT 1
+                FROM all_subgroups_of($1, $2) subgroup
+                JOIN direct_memberships membership
+                    ON membership.group_id = subgroup.child_id
+                    AND membership.group_domain = subgroup.child_domain
+                WHERE membership.username = $3
+                    AND membership.\"until\" >= $4
+            )",
+        )
+        .bind(group_id)
+        .bind(group_domain)
+        .bind(username)
+        .bind(today)
+        .fetch_one(&mut *txn)
+        .await?;
+
+        if has_inherited_membership {
+            return Err(AppError::MembershipRemovalConflict);
+        }
+    }
 
     // ideally we would do this here instead of a separate query in the route
     // handler, but it doesn't work because &mut *txn is not Copy as required
@@ -559,29 +670,30 @@ where
         return Err(AppError::SelfPreservation);
     };
 
-    audit_logs::add_entry(
-        ActionKind::Delete,
-        TargetKind::Membership,
-        // FIXME: consider using membership_id as target_id
-        format!("{}@{}", group_id, group_domain),
-        &actor.key(),
-        json!({
-            "old": {
-                "member_type": "member",
-                "id": membership_id,
-                "username": member.username,
-                "from": member.from,
-                "until": member.until,
-                "manager": member.manager,
-            }
-        }),
-        &mut *txn,
-    )
-    .await?;
+    for member in &members {
+        audit_logs::add_entry(
+            ActionKind::Delete,
+            TargetKind::Membership,
+            format!("{}@{}", group_id, group_domain),
+            &actor.key(),
+            json!({
+                "old": {
+                    "member_type": "member",
+                    "id": member.id,
+                    "username": member.username,
+                    "from": member.from,
+                    "until": member.until,
+                    "manager": member.manager,
+                }
+            }),
+            &mut *txn,
+        )
+        .await?;
+    }
 
     txn.commit().await?;
 
-    Ok(())
+    Ok(members)
 }
 
 // Returns true if `until` time is allowed based on the appointment bounds

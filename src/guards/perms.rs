@@ -13,7 +13,7 @@ use super::Infallible;
 use crate::{
     HIVE_SYSTEM_ID,
     errors::{AppError, AppResult},
-    guards::actor::Actor,
+    guards::{actor::Actor, api::consumer::ApiConsumer, user::User},
     perms::{self, HivePermission},
 };
 
@@ -75,6 +75,10 @@ impl PermsEvaluator {
             db,
             cache: Mutex::new(HivePermissionsCache::new()),
         }
+    }
+
+    pub fn for_api(consumer: ApiConsumer, db: PgPool) -> Self {
+        Self::new(Actor::Api(consumer), db)
     }
 
     async fn load_into_cache(
@@ -176,10 +180,10 @@ impl<'r> FromRequest<'r> for &'r PermsEvaluator {
     async fn from_request(req: &'r Request<'_>) -> Outcome<Self, Self::Error> {
         let result = req
             .local_cache_async(async {
-                if let Outcome::Success(actor) = req.guard::<Actor>().await {
+                if let Outcome::Success(user) = req.guard::<User>().await {
                     let pool = req.guard::<&State<PgPool>>().await.unwrap();
 
-                    Some(PermsEvaluator::new(actor, pool.inner().clone()))
+                    Some(PermsEvaluator::new(Actor::User(user), pool.inner().clone()))
                 } else {
                     None
                 }

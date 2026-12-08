@@ -14,35 +14,20 @@ pub struct DarkmodeClient {
 }
 
 impl DarkmodeClient {
-    pub async fn new(endpoint: Option<String>) -> AppResult<Option<Self>> {
-        if let Some(endpoint) = endpoint {
-            let client = reqwest::Client::builder()
+    pub async fn new(endpoint: Option<String>) -> Option<Self> {
+        let darkmode = Self {
+            endpoint: endpoint?,
+            client: reqwest::Client::builder()
                 .timeout(REQUEST_TIMEOUT)
                 .user_agent(USER_AGENT)
                 .build()
-                .expect("failed to build darkmode reqwest client");
-
-            // Get current darkmode state
-            let response = client.get(&endpoint).send().await;
-
-            let data = match response {
-                Ok(response) => response.json().await,
-                Err(e) => return Err(AppError::DarkmodeError(e)),
-            };
-
-            let state = match data {
-                Ok(state) => state,
-                Err(e) => return Err(AppError::DarkmodeError(e)),
-            };
-
-            Ok(Some(Self {
-                endpoint,
-                client,
-                state,
-            }))
-        } else {
-            Ok(None)
+                .expect("failed to build darkmode reqwest client"),
+            state: Mutex::new(true),
+        };
+        if let Err(err) = darkmode.update_state().await {
+            warn!("Could not initialize Darkmode state; keeping member filtering enabled: {err}");
         }
+        Some(darkmode)
     }
 
     pub fn get_state(&self) -> bool {
@@ -52,22 +37,44 @@ impl DarkmodeClient {
     }
 
     pub async fn update_state(&self) -> AppResult<()> {
-        let state = self
-            .client
-            .get(&self.endpoint)
-            .send()
-            .await
-            .map_err(AppError::DarkmodeError)?
-            .json()
-            .await
-            .map_err(AppError::DarkmodeError)?;
+        let result = async {
+            self.client
+                .get(&self.endpoint)
+                .send()
+                .await?
+                .error_for_status()?
+                .json::<bool>()
+                .await
+        }
+        .await;
 
         let mut guard = self.state.lock().expect("poisoned");
+        match result {
+            Ok(state) => {
+                *guard = state;
+                info!("Setting darkmode to {state}");
+                Ok(())
+            }
+            Err(err) => {
+                *guard = true;
+                Err(AppError::DarkmodeError(err))
+            }
+        }
+    }
+}
 
-        info!("Setting darkmode to {state}");
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        *guard = state;
+    #[rocket::async_test]
+    async fn unavailable_darkmode_keeps_members_hidden() {
+        assert!(DarkmodeClient::new(None).await.is_none());
+        let darkmode = DarkmodeClient::new(Some("not a URL".into())).await.unwrap();
+        assert!(darkmode.get_state());
 
-        Ok(())
+        *darkmode.state.lock().unwrap() = false;
+        assert!(darkmode.update_state().await.is_err());
+        assert!(darkmode.get_state());
     }
 }

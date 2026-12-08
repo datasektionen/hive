@@ -233,8 +233,6 @@ async fn list_groups(
     user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<RenderedTemplate> {
-    let actor = Actor::User(user);
-
     let sort = sort.unwrap_or_default();
     let layout = layout.unwrap_or_default();
     let domain_lower = domain.map(str::to_lowercase);
@@ -296,8 +294,6 @@ async fn create_group<'v>(
     user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<Either<RenderedTemplate, GracefulRedirect>> {
-    let actor = Actor::User(user);
-
     // can only check perms later based on target domain
 
     // TODO: anti-CSRF
@@ -416,9 +412,10 @@ pub async fn delete_group(
     db: &State<PgPool>,
     perms: &PermsEvaluator,
     user: User,
-    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<GracefulRedirect> {
+    let actor = Actor::User(user.clone());
+
     groups::details::require_authority(
         AuthorityInGroup::FullyAuthorized,
         id,
@@ -462,9 +459,10 @@ pub async fn edit_group<'v>(
     ctx: PageContext,
     perms: &PermsEvaluator,
     user: User,
-    user: User,
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<EditGroupResponse> {
+    let actor = Actor::User(user.clone());
+
     groups::details::require_authority(
         AuthorityInGroup::FullyAuthorized,
         id,
