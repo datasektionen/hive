@@ -46,7 +46,7 @@ pub struct AssignTagWithApiDto<'v> {
     #[serde(borrow)]
     pub tag: TrimmedStr<'v>,
     #[field(validate = super::option_len(1..))]
-    pub content: Option<TrimmedStr<'v>>
+    pub content: Option<TrimmedStr<'v>>,
 }
 
 #[derive(FromForm)]

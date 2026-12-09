@@ -419,7 +419,7 @@ pub async fn delete_group(
     partial: Option<HxRequest<'_>>,
 ) -> AppResult<GracefulRedirect> {
     let actor = Actor::User(user.clone());
-    
+
     groups::details::require_authority(
         AuthorityInGroup::FullyAuthorized,
         id,
