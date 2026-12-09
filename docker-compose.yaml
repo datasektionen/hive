@@ -42,17 +42,17 @@ services:
       db:
         condition: service_healthy
 
-  # bitwarden:
-  #   build:
-  #     dockerfile: Dockerfile.bw
-  #   ports:
-  #     - "8087:8087"
-  #   environment:
-  #     BW_SERVER: https://vault.datasektionen.se
-  #     BW_HOST: all
-  #     BW_PORT: 8087
-  #     BW_CLIENTID: 
-  #     BW_CLIENTSECRET: 
+  bitwarden:
+    build:
+      dockerfile: Dockerfile.bw
+    ports:
+      - "8087:8087"
+    environment:
+      BW_SERVER: https://vault.datasektionen.se
+      BW_HOST: all
+      BW_PORT: 8087
+      BW_CLIENTID: 
+      BW_CLIENTSECRET: 
 
   db:
     image: postgres:16
