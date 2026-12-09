@@ -3,13 +3,16 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use super::with_api_docs;
-use crate::{models::{AffiliatedTagAssignment, BasePermissionAssignment, GroupMember}, routing::RouteTree};
+use crate::{
+    models::{AffiliatedTagAssignment, BasePermissionAssignment, GroupMember},
+    routing::RouteTree,
+};
 
+mod group;
 mod tagged;
 mod token;
 mod user;
 mod webhook;
-mod group;
 
 pub fn tree() -> RouteTree {
     with_api_docs!(
@@ -96,4 +99,3 @@ impl From<GroupMember> for DetailedMember {
         }
     }
 }
-

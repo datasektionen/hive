@@ -323,7 +323,6 @@ where
         ));
     }
 
-
     // All entries for a tag that accepts content must have content
     let result = sqlx::query_scalar(
         "SELECT content
