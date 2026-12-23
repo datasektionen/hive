@@ -44,6 +44,10 @@ async fn is_authorized_to_view_group(
     .await
     .is_ok();
 
+    if has_authority {
+        return Ok(true);
+    }
+
     let has_list_tagged = consumer
         .require(HiveApiPermission::ListTagged, db.inner())
         .await
@@ -53,11 +57,11 @@ async fn is_authorized_to_view_group(
         groups::tags::is_tagged_for_system(group_id, group_domain, &consumer.system_id, db.inner())
             .await?;
 
-    if !has_authority || !(has_list_tagged && tagged_for_system) {
-        Err(AppError::NotAllowed(HivePermission::ApiListTagged))
-    } else {
-        Ok(true)
+    if has_list_tagged && tagged_for_system {
+        return Ok(true);
     }
+
+    Err(AppError::NotAllowed(HivePermission::ApiListTagged))
 }
 
 pub fn routes() -> RouteTree {
